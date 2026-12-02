@@ -138,7 +138,7 @@ def db_check():
         cur.execute("SELECT 1")
         result["query"] = cur.fetchone()[0]
         result["connection"] = True
-        cur.execute("SELECT COUNT(*) FROM users")   # use a real table name
+        cur.execute("SELECT COUNT(*) FROM students")   # use a real table name
         result["sample_count"] = cur.fetchone()[0]
         conn.close()
     except Exception as e:
