@@ -1,5 +1,5 @@
 # app.py - Main Flask Application for Blockly Learning Platform
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_file, send_from_directory
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_file, send_from_directory,
 from flask_cors import CORS
 import mysql.connector
 from html import escape as html_escape
@@ -118,6 +118,32 @@ app.config.update(
 )
 CORS(app)
 
+@app.route("/api/db-check")
+def db_check():
+    result = {
+        "config": {
+            "DB_HOST": bool(os.getenv("DB_HOST")),
+            "DB_PORT": bool(os.getenv("DB_PORT")),
+            "DB_USER": bool(os.getenv("DB_USER")),
+            "DB_PASSWORD": bool(os.getenv("DB_PASSWORD")),
+            "DB_NAME": bool(os.getenv("DB_NAME")),
+        },
+        "connection": False,
+        "query": None,
+        "sample_count": None,
+    }
+    try:
+        conn = get_db_connection()          # your existing connection function
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        result["query"] = cur.fetchone()[0]
+        result["connection"] = True
+        cur.execute("SELECT COUNT(*) FROM users")   # use a real table name
+        result["sample_count"] = cur.fetchone()[0]
+        conn.close()
+    except Exception as e:
+        result["error"] = str(e)
+    return jsonify(result)
 
 @app.after_request
 def audit_authenticated_action(response):
@@ -230,12 +256,10 @@ def module_assets(filename):
 
 # Database configuration
 db_config = {
-    'host': os.environ.get('DB_HOST', 'localhost'),
-    'user': os.environ.get('DB_USER', 'root'),
-    'password': os.environ.get('DB_PASSWORD', 'mUHrcybHaK2xYyGn'),
-    'database': os.environ.get('DB_NAME', 'blocklypnhsproject'),
-    'port': int(os.environ.get('DB_PORT', 3306)),
-    'ssl_disabled': False,
+    'host': 'localhost',
+        'user': 'root',
+        'password': '2004Nath29',
+        'database': 'blocklypnhsproject'
 }
 
 def get_db_connection():
