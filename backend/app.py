@@ -1,5 +1,5 @@
 # app.py - Main Flask Application for Blockly Learning Platform
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_file, send_from_directory,
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_file, send_from_directory
 from flask_cors import CORS
 import mysql.connector
 from html import escape as html_escape
