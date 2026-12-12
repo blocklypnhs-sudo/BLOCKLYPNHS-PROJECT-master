@@ -3791,12 +3791,22 @@ def forgot_password():
                 WHERE id = %s AND reset_token = %s
             """, (student['id'], token))
             conn.commit()
+            log_audit(cursor, 'password_reset_request_failed',
+                      entity_type='student', entity_id=student['id'],
+                      details={'reason': 'reset_email_delivery_failed'},
+                      commit=False)
+            conn.commit()
             app.logger.error('Password reset email delivery failed: %s', error)
             return jsonify({
                 'success': False,
                 'message': f'Could not send the password reset email: {error}',
             }), 503
 
+        log_audit(cursor, 'password_reset_requested',
+                  entity_type='student', entity_id=student['id'],
+                  details={'delivery': 'email_sent'},
+                  commit=False)
+        conn.commit()
         return jsonify({
             'success': True,
             'message': 'Password reset link sent. Check the email linked to your account. The link expires in one hour.',
@@ -3838,6 +3848,11 @@ def reset_password():
         """, (token,))
         student = cursor.fetchone()
         if not student:
+            log_audit(cursor, 'password_reset_failed',
+                      entity_type='student', entity_id=None,
+                      details={'reason': 'invalid_or_expired_reset_token'},
+                      commit=False)
+            conn.commit()
             return jsonify({'success': False, 'message': 'This reset link is invalid or expired'}), 400
 
         cursor.execute("""
@@ -3845,6 +3860,10 @@ def reset_password():
             SET password = %s, reset_token = NULL, reset_token_expires = NULL
             WHERE id = %s
         """, (hash_password(password), student['id']))
+        log_audit(cursor, 'password_changed',
+                  entity_type='student', entity_id=student['id'],
+                  details={'method': 'password_reset'},
+                  commit=False)
         conn.commit()
         return jsonify({'success': True, 'message': 'Password reset successfully. You can now log in.'})
     except Exception as e:
@@ -3881,15 +3900,29 @@ def change_password():
         )
         user = cursor.fetchone()
         if not user or not verify_password(user['password'], current_password)[0]:
+            log_audit(cursor, 'password_change_failed',
+                      entity_type='ict_support', entity_id=session.get('user_id'),
+                      details={'reason': 'current_password_incorrect'},
+                      commit=False)
+            conn.commit()
             return jsonify({'success': False, 'message': 'Current password is incorrect'}), 400
         strong, strength_msg = validate_password_strength(new_password)
         if not strong:
+            log_audit(cursor, 'password_change_failed',
+                      entity_type='ict_support', entity_id=session.get('user_id'),
+                      details={'reason': 'password_does_not_meet_strength_requirements'},
+                      commit=False)
+            conn.commit()
             return jsonify({'success': False, 'message': strength_msg}), 400
 
         cursor.execute(
             "UPDATE ict_support SET password = %s WHERE id = %s AND status = 'active'",
             (hash_password(new_password), session.get('user_id')),
         )
+        log_audit(cursor, 'password_changed',
+                  entity_type='ict_support', entity_id=session.get('user_id'),
+                  details={'method': 'profile_change'},
+                  commit=False)
         conn.commit()
         return jsonify({'success': True, 'message': 'Password updated successfully!'})
     except Exception as exc:
@@ -4070,6 +4103,20 @@ def login_post():
 
             locked_for = lockout_seconds_remaining(cursor, key)
             if locked_for:
+                log_audit(
+                    cursor,
+                    'login_locked',
+                    entity_type='login_attempt',
+                    entity_id=None,
+                    details={
+                        'role': role,
+                        'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                        'retry_after': locked_for,
+                        'reason': 'too_many_failed_login_attempts',
+                    },
+                    commit=False,
+                )
+                conn.commit()
                 return jsonify({
                     'success': False,
                     'locked': True,
@@ -4079,9 +4126,36 @@ def login_post():
 
             def fail(message):
                 remaining = record_failed_attempt(cursor, key, _client_ip())
+                log_audit(
+                    cursor,
+                    'login_failed',
+                    entity_type='login_attempt',
+                    entity_id=None,
+                    details={
+                        'role': role,
+                        'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                        'attempts_remaining': remaining,
+                        'reason': 'invalid_credentials',
+                    },
+                    commit=False,
+                )
                 conn.commit()
                 if remaining == 0:
                     wait = lockout_seconds_remaining(cursor, key)
+                    log_audit(
+                        cursor,
+                        'login_locked',
+                        entity_type='login_attempt',
+                        entity_id=None,
+                        details={
+                            'role': role,
+                            'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                            'retry_after': wait,
+                            'reason': 'too_many_failed_login_attempts',
+                        },
+                        commit=False,
+                    )
+                    conn.commit()
                     return jsonify({
                         'success': False,
                         'locked': True,
@@ -4286,6 +4360,11 @@ def send_registration_otp():
         if error:
             status = 429 if 'wait one minute' in error or 'Too many' in error else 503
             return jsonify({'success': False, 'message': error}), status
+        log_audit(cursor, 'registration_otp_sent',
+                  entity_type='registration', entity_id=None,
+                  details={'delivery': 'email_sent'},
+                  commit=False)
+        conn.commit()
         return jsonify({
             'success': True,
             'challenge_id': challenge_token,
@@ -4352,6 +4431,29 @@ def resend_student_otp():
 
 @app.route('/logout')
 def logout():
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        log_audit(
+            cursor,
+            'logout_success',
+            entity_type=session.get('role') or 'account',
+            entity_id=session.get('user_id'),
+            details={'message': 'User signed out'},
+            commit=False,
+        )
+        conn.commit()
+    except Exception as exc:
+        print(f"Logout audit error: {exc}")
+        if conn:
+            conn.rollback()
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
     session.clear()
     return redirect('/')
 
@@ -4407,6 +4509,12 @@ def create_account():
                 cursor, conn, challenge_token, otp_code, 'registration', email,
             )
             if otp_error:
+                log_audit(cursor, 'registration_failed',
+                          entity_type='student', entity_id=None,
+                          details={'reason': 'invalid_or_expired_registration_otp',
+                                   'lrn': str(lrn)[-4:].rjust(len(str(lrn)), '*')},
+                          commit=False)
+                conn.commit()
                 return jsonify({'success': False, 'message': otp_error}), 400
 
             cursor.execute("SELECT id FROM students WHERE lrn = %s", (lrn,))
@@ -4425,10 +4533,16 @@ def create_account():
                 INSERT INTO students (username, full_name, password, lrn, grade_level, email, created_at)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
             """, (username, full_name, hashed_password, lrn, grade_level, email, datetime.now()))
+            student_id = cursor.lastrowid
             cursor.execute(
                 "DELETE FROM student_email_otp_challenges WHERE id = %s",
                 (challenge['id'],),
             )
+            log_audit(cursor, 'registration_success',
+                      entity_type='student', entity_id=student_id,
+                      details={'lrn': str(lrn)[-4:].rjust(len(str(lrn)), '*'),
+                               'grade_level': str(grade_level)},
+                      commit=False)
             conn.commit()
             print(f"✅ [SUCCESS] Account created for LRN: {lrn} - Name: {full_name}")
             return jsonify({'success': True, 'message': 'Account created successfully! You can now login.'})
@@ -4626,9 +4740,19 @@ def update_profile():
                 cursor.execute("SELECT password FROM students WHERE id = %s", (user_id,))
                 user = cursor.fetchone()
                 if user and not verify_password(user['password'], current_password)[0]:
+                    log_audit(cursor, 'password_change_failed',
+                              entity_type='student', entity_id=user_id,
+                              details={'reason': 'current_password_incorrect'},
+                              commit=False)
+                    conn.commit()
                     return jsonify({'success': False, 'message': 'Current password is incorrect'})
                 strong, strength_msg = validate_password_strength(new_password)
                 if not strong:
+                    log_audit(cursor, 'password_change_failed',
+                              entity_type='student', entity_id=user_id,
+                              details={'reason': 'password_does_not_meet_strength_requirements'},
+                              commit=False)
+                    conn.commit()
                     return jsonify({'success': False, 'message': strength_msg})
 
                 updates.append('password = %s')
@@ -4638,6 +4762,11 @@ def update_profile():
                 query = f"UPDATE students SET {', '.join(updates)} WHERE id = %s"
                 params = tuple(params + [user_id])
                 cursor.execute(query, params)
+                if current_password and new_password:
+                    log_audit(cursor, 'password_changed',
+                              entity_type='student', entity_id=user_id,
+                              details={'method': 'profile_change'},
+                              commit=False)
                 conn.commit()
 
             return jsonify({'success': True, 'message': 'Profile updated successfully!'})
@@ -6095,9 +6224,19 @@ def update_teacher_profile():
                 teacher = cursor.fetchone()
                 
                 if teacher and not verify_password(teacher['password'], current_password)[0]:
+                    log_audit(cursor, 'password_change_failed',
+                              entity_type='teacher', entity_id=user_id,
+                              details={'reason': 'current_password_incorrect'},
+                              commit=False)
+                    conn.commit()
                     return jsonify({'success': False, 'message': 'Current password is incorrect'})
                 strong, strength_msg = validate_password_strength(new_password)
                 if not strong:
+                    log_audit(cursor, 'password_change_failed',
+                              entity_type='teacher', entity_id=user_id,
+                              details={'reason': 'password_does_not_meet_strength_requirements'},
+                              commit=False)
+                    conn.commit()
                     return jsonify({'success': False, 'message': strength_msg})
                 
                 updates.append("password = %s")
@@ -6107,6 +6246,11 @@ def update_teacher_profile():
                 query = f"UPDATE teachers SET {', '.join(updates)} WHERE id = %s"
                 params.append(user_id)
                 cursor.execute(query, params)
+                if current_password and new_password:
+                    log_audit(cursor, 'password_changed',
+                              entity_type='teacher', entity_id=user_id,
+                              details={'method': 'profile_change'},
+                              commit=False)
                 conn.commit()
             
             return jsonify({'success': True, 'message': 'Profile updated successfully!'})
