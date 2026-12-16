@@ -297,6 +297,8 @@ def init_database():
                 lrn VARCHAR(50) UNIQUE NOT NULL,
                 grade_level VARCHAR(20) NOT NULL,
                 email VARCHAR(254),
+                teacher_id INT NULL,
+                approval_status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'approved',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -319,6 +321,15 @@ def init_database():
             cursor.execute("ALTER TABLE students ADD COLUMN email VARCHAR(254) NULL")
         else:
             cursor.execute("ALTER TABLE students MODIFY COLUMN email VARCHAR(254) NULL")
+        for column_name, column_definition in (
+            ('teacher_id', 'INT NULL'),
+            ('approval_status', "ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'approved'"),
+        ):
+            cursor.execute(f"SHOW COLUMNS FROM students LIKE '{column_name}'")
+            if cursor.fetchone() is None:
+                cursor.execute(
+                    f"ALTER TABLE students ADD COLUMN {column_name} {column_definition}"
+                )
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS student_email_otp_challenges (
@@ -1025,7 +1036,32 @@ def about():
 
 @app.route('/registeracc')
 def registeracc():
-    return render_template('auth/register.html')
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT id, username, full_name
+            FROM teachers
+            WHERE LOWER(username) <> 'admin'
+              AND LOWER(COALESCE(full_name, '')) <> 'system administrator'
+            ORDER BY full_name, username
+        """)
+        teachers = cursor.fetchall()
+        return render_template('auth/register.html', teachers=teachers, teacher_load_error=None)
+    except Exception:
+        app.logger.exception('Unable to load teachers for student registration')
+        return render_template(
+            'auth/register.html',
+            teachers=[],
+            teacher_load_error='Teacher options could not be loaded. Please try again later.',
+        )
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 @app.route('/forgot-password', methods=['GET'])
 def forgot_password_page():
@@ -4061,7 +4097,24 @@ def _get_valid_student_otp(cursor, conn, challenge_token, code, purpose, email=N
     return challenge, None
 
 
+def _student_approval_message(student):
+    approval_status = student.get('approval_status', 'approved')
+    if approval_status == 'pending':
+        return 'Your registration is awaiting teacher approval.'
+    if approval_status == 'rejected':
+        return 'Your registration was not approved. Please contact your teacher.'
+    return None
+
+
 def _finish_student_login(cursor, conn, user):
+    approval_message = _student_approval_message(user)
+    if approval_message:
+        conn.commit()
+        return jsonify({
+            'success': False,
+            'message': approval_message,
+        }), 403
+
     session.clear()
     session['user_id'] = user['id']
     session['username'] = user['username']
@@ -4274,6 +4327,9 @@ def send_student_email_setup_otp():
             record_failed_attempt(cursor, key, _client_ip())
             conn.commit()
             return jsonify({'success': False, 'message': 'Invalid LRN or password.'}), 401
+        approval_message = _student_approval_message(student)
+        if approval_message:
+            return jsonify({'success': False, 'message': approval_message}), 403
         if _email_is_usable(student.get('email')):
             return jsonify({'success': False, 'message': 'This account already has an email. Sign in to receive its code.'}), 409
         cursor.execute("SELECT id FROM students WHERE LOWER(email) = LOWER(%s) LIMIT 1", (email,))
@@ -4320,6 +4376,10 @@ def verify_student_email_setup_otp():
         student = cursor.fetchone()
         if not student:
             return jsonify({'success': False, 'message': 'The student account is no longer available.'}), 400
+        approval_message = _student_approval_message(student)
+        if approval_message:
+            conn.commit()
+            return jsonify({'success': False, 'message': approval_message}), 403
         cursor.execute("SELECT id FROM students WHERE LOWER(email) = LOWER(%s) AND id <> %s LIMIT 1",
                        (challenge['email'], student['id']))
         if cursor.fetchone():
@@ -4471,6 +4531,10 @@ def create_account():
         password = data.get('password')
         grade_level = data.get('grade_level')
         email = data.get('email')
+        try:
+            teacher_id = int(data.get('teacher_id'))
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'message': 'Please select your teacher.'}), 400
         challenge_token = data.get('challenge_id')
         otp_code = data.get('otp')
 
@@ -4492,6 +4556,11 @@ def create_account():
         strong, strength_msg = validate_password_strength(password)
         if not strong:
             return jsonify({'success': False, 'message': strength_msg})
+        if not re.search(r'[^A-Za-z0-9\s]', password):
+            return jsonify({
+                'success': False,
+                'message': 'Password must contain at least one special character.',
+            }), 400
 
         if not _email_is_usable(email):
             return jsonify({'success': False, 'message': 'Please enter a valid email address'})
@@ -4529,10 +4598,18 @@ def create_account():
             if cursor.fetchone():
                 return jsonify({'success': False, 'message': 'That email is already linked to a student account.'}), 409
 
+            cursor.execute("SELECT id FROM teachers WHERE id = %s", (teacher_id,))
+            if not cursor.fetchone():
+                return jsonify({'success': False, 'message': 'Please select a valid teacher.'}), 400
+
             cursor.execute("""
-                INSERT INTO students (username, full_name, password, lrn, grade_level, email, created_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (username, full_name, hashed_password, lrn, grade_level, email, datetime.now()))
+                INSERT INTO students
+                    (username, full_name, password, lrn, grade_level, email, teacher_id, approval_status, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending', %s)
+            """, (
+                username, full_name, hashed_password, lrn, grade_level, email,
+                teacher_id, datetime.now(),
+            ))
             student_id = cursor.lastrowid
             cursor.execute(
                 "DELETE FROM student_email_otp_challenges WHERE id = %s",
@@ -4541,11 +4618,16 @@ def create_account():
             log_audit(cursor, 'registration_success',
                       entity_type='student', entity_id=student_id,
                       details={'lrn': str(lrn)[-4:].rjust(len(str(lrn)), '*'),
-                               'grade_level': str(grade_level)},
+                               'grade_level': str(grade_level),
+                               'teacher_id': teacher_id,
+                               'approval_status': 'pending'},
                       commit=False)
             conn.commit()
             print(f"✅ [SUCCESS] Account created for LRN: {lrn} - Name: {full_name}")
-            return jsonify({'success': True, 'message': 'Account created successfully! You can now login.'})
+            return jsonify({
+                'success': True,
+                'message': 'Registration submitted. You can log in after your teacher approves your account.',
+            })
             
         except mysql.connector.IntegrityError as err:
             if err.errno == 1062:
@@ -5408,6 +5490,93 @@ def get_students():
     except Exception as e:
         print(f"Get students error: {e}")
         return jsonify({'success': False, 'message': 'Failed to retrieve students'})
+
+@app.route('/get_pending_student_registrations')
+def get_pending_student_registrations():
+    if session.get('role') != 'teacher':
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        student_name = _student_name_sql(cursor)
+        cursor.execute(f"""
+            SELECT s.id, s.lrn, {student_name} AS full_name, s.email, s.grade_level,
+                   DATE_FORMAT(s.created_at, '%Y-%m-%d') AS created_at
+            FROM students s
+            WHERE s.teacher_id = %s AND s.approval_status = 'pending'
+            ORDER BY s.created_at ASC, s.id ASC
+        """, (session['user_id'],))
+        return jsonify({'success': True, 'students': cursor.fetchall()})
+    except Exception:
+        app.logger.exception('Unable to retrieve pending student registrations')
+        return jsonify({
+            'success': False,
+            'message': 'Failed to retrieve pending student registrations',
+        }), 500
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route('/review_student_registration', methods=['POST'])
+def review_student_registration():
+    if session.get('role') != 'teacher':
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+
+    data = request.get_json(silent=True) or {}
+    try:
+        student_id = int(data.get('student_id'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'message': 'A valid student is required.'}), 400
+    action = data.get('action')
+    if student_id < 1 or action not in ('approve', 'reject'):
+        return jsonify({'success': False, 'message': 'Choose approve or reject for a valid student.'}), 400
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        new_status = 'approved' if action == 'approve' else 'rejected'
+        cursor.execute("""
+            UPDATE students
+            SET approval_status = %s
+            WHERE id = %s AND teacher_id = %s AND approval_status = 'pending'
+        """, (new_status, student_id, session['user_id']))
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return jsonify({
+                'success': False,
+                'message': 'This registration is no longer pending or does not belong to your account.',
+            }), 404
+        log_audit(
+            cursor,
+            'student_registration_reviewed',
+            entity_type='student',
+            entity_id=student_id,
+            details={'approval_status': new_status, 'teacher_id': session['user_id']},
+            commit=False,
+        )
+        conn.commit()
+        return jsonify({
+            'success': True,
+            'message': 'Student registration ' + new_status + '.',
+        })
+    except Exception:
+        if conn:
+            conn.rollback()
+        app.logger.exception('Unable to review student registration')
+        return jsonify({'success': False, 'message': 'Failed to update student registration.'}), 500
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 # ==================== IMPROVED GET_SCORES ROUTE ====================
 

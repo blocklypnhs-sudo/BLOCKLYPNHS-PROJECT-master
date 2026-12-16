@@ -734,6 +734,30 @@
             </div>
         </section>
 
+        <section class="submissions-card fu e2" aria-labelledby="pendingRegistrationsTitle">
+            <div class="panel-head">
+                <h3 id="pendingRegistrationsTitle"><i class="fas fa-user-clock"></i>Pending Registrations</h3>
+                <span class="badge rounded-pill text-bg-warning" id="pendingRegistrationCount">0</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student Name</th>
+                            <th>LRN</th>
+                            <th>Email</th>
+                            <th>Grade Level</th>
+                            <th>Requested</th>
+                            <th>Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pendingRegistrationList">
+                        <tr><td colspan="6" class="text-center py-4">Loading registrations...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
         <section class="submissions-card fu e2">
             <div class="panel-head">
                 <h3><i class="fas fa-user-graduate"></i>Student List</h3>
@@ -1038,6 +1062,7 @@
 
     /* ===== STUDENT LIST ===== */
     let students = [];
+    let pendingRegistrations = [];
 
     function renderStudents() {
         const visible = students;
@@ -1059,6 +1084,65 @@
         `).join('');
     }
 
+    function renderPendingRegistrations() {
+        const list = document.getElementById('pendingRegistrationList');
+        document.getElementById('pendingRegistrationCount').textContent = pendingRegistrations.length;
+        if (!pendingRegistrations.length) {
+            list.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No registrations need your approval.</td></tr>';
+            return;
+        }
+        list.innerHTML = pendingRegistrations.map(student => `
+            <tr>
+                <td><div class="fw-semibold">${esc(student.full_name || 'Student')}</div></td>
+                <td>${esc(student.lrn || '—')}</td>
+                <td>${esc(student.email || 'Not set')}</td>
+                <td>${esc(student.grade_level || '—')}</td>
+                <td>${esc(student.created_at || '—')}</td>
+                <td class="text-nowrap">
+                    <button class="btn btn-sm btn-success me-1" type="button" onclick="reviewRegistration(${Number(student.id)}, 'approve')">
+                        <i class="fas fa-check me-1"></i>Approve
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" type="button" onclick="reviewRegistration(${Number(student.id)}, 'reject')">
+                        <i class="fas fa-times me-1"></i>Reject
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function loadPendingRegistrations() {
+        const list = document.getElementById('pendingRegistrationList');
+        try {
+            const response = await fetch('/get_pending_student_registrations?refresh=' + Date.now(), { cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || 'Failed to load pending registrations');
+            pendingRegistrations = data.students || [];
+            renderPendingRegistrations();
+        } catch (error) {
+            console.error('Failed to load pending registrations:', error);
+            list.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Unable to load pending registrations.</td></tr>';
+        }
+    }
+
+    async function reviewRegistration(studentId, action) {
+        const verb = action === 'approve' ? 'approve' : 'reject';
+        if (!confirm('Are you sure you want to ' + verb + ' this student registration?')) return;
+        try {
+            const response = await fetch('/review_student_registration', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ student_id: studentId, action: action })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || 'Unable to update registration');
+            showToast(data.message);
+            await Promise.all([loadPendingRegistrations(), loadStudents()]);
+        } catch (error) {
+            console.error('Failed to review registration:', error);
+            showToast(error.message || 'Failed to update registration');
+        }
+    }
+
     async function loadStudents() {
         const list = document.getElementById('studentList');
         try {
@@ -1076,7 +1160,9 @@
     }
 
     loadStudents();
+    loadPendingRegistrations();
     setInterval(loadStudents, 10000);
+    setInterval(loadPendingRegistrations, 10000);
 
     /* ===== REAL-TIME NOTIFICATION UPDATES ===== */
     function checkForNewNotifications() {

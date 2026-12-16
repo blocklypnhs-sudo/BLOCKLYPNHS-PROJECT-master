@@ -401,8 +401,11 @@
 
         <div class="info-box">
             <i class="fas fa-info-circle"></i>
-            <span>Registration is open for <strong>Grade 11 ICT</strong> students only.</span>
+            <span>Registration is open for <strong>Grade 11 ICT</strong> students only. Your teacher must approve your account before you can sign in.</span>
         </div>
+        {% if teacher_load_error %}
+        <div class="alert-msg danger" role="alert">{{ teacher_load_error }}</div>
+        {% endif %}
 
         <form id="registerForm" onsubmit="event.preventDefault(); register();">
             <div class="form-group">
@@ -453,6 +456,19 @@
             </div>
 
             <div class="form-group">
+                <label for="regTeacher">Teacher <span class="req">*</span></label>
+                <div class="input-wrap">
+                    <i class="fas fa-chalkboard-teacher field-icon"></i>
+                    <select class="form-control" id="regTeacher" required {% if not teachers %}disabled{% endif %}>
+                        <option value="">Select your teacher</option>
+                        {% for teacher in teachers %}
+                        <option value="{{ teacher.id }}">{{ teacher.full_name or teacher.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
                 <label>Email <span class="req">*</span></label>
                 <div class="input-wrap">
                     <i class="fas fa-envelope field-icon"></i>
@@ -479,7 +495,7 @@
                 <div class="input-wrap">
                     <i class="fas fa-lock field-icon"></i>
                     <input type="password" class="form-control" id="regPassword"
-                        placeholder="Min. 8 characters, letters and numbers" minlength="8" required>
+                        placeholder="Min. 8 chars, letters, numbers & special character" minlength="8" required>
                     <button type="button" class="pw-toggle" onclick="togglePw('regPassword', this)" aria-label="Toggle password visibility">
                         <i class="fas fa-eye-slash"></i>
                     </button>
@@ -543,7 +559,7 @@
         if (pw.length >= 12) s++;
         if (/[A-Z]/.test(pw)) s++;
         if (/[0-9]/.test(pw)) s++;
-        if (/[^A-Za-z0-9]/.test(pw)) s++;
+        if (/[^A-Za-z0-9\s]/.test(pw)) s++;
         var levels = ['Very Weak', 'Weak', 'Fair', 'Strong', 'Very Strong'];
         var colors = ['#e06050', '#e8a838', '#e8a838', '#28a87a', '#145a42'];
         var widths = ['15%', '30%', '50%', '75%', '100%'];
@@ -613,7 +629,6 @@
         var icons = { success: 'fa-check-circle', danger: 'fa-exclamation-circle', info: 'fa-info-circle' };
         el.innerHTML = '<div class="alert-msg ' + type + '"><i class="fas ' + (icons[type] || 'fa-info-circle') + '"></i><span>' + msg + '</span></div>';
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        if (type === 'success') { setTimeout(function() { window.location.href = '/'; }, 2500); }
     }
 
     function clearMsg() { document.getElementById('message').innerHTML = ''; }
@@ -629,9 +644,10 @@
         var password = document.getElementById('regPassword').value;
         var confirmPw = document.getElementById('regConfirmPassword').value;
         var grade = document.getElementById('regGradeLevel').value;
+        var teacherId = document.getElementById('regTeacher').value;
 
         var otp = document.getElementById('regOtp').value.trim();
-        if (!lrn || !firstName || !lastName || !password || !confirmPw || !grade || !email) {
+        if (!lrn || !firstName || !lastName || !password || !confirmPw || !grade || !teacherId || !email) {
             showMsg('Please fill in all required fields.', 'danger'); return;
         }
         if (!registrationOtpChallenge || !otp) {
@@ -658,6 +674,9 @@
         if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
             showMsg('Password must contain at least one letter and one number.', 'danger'); return;
         }
+        if (!/[^A-Za-z0-9\s]/.test(password)) {
+            showMsg('Password must contain at least one special character, such as ! or @.', 'danger'); return;
+        }
         if (password !== confirmPw) {
             showMsg('Passwords do not match.', 'danger'); return;
         }
@@ -671,6 +690,7 @@
                 full_name: fullName,
                 password: password,
                 grade_level: grade,
+                teacher_id: teacherId,
                 email: email,
                 challenge_id: registrationOtpChallenge,
                 otp: otp
@@ -680,7 +700,8 @@
         .then(function(data) {
             setLoading(false);
             if (data.success) {
-                showMsg('Account created successfully! Redirecting to login...', 'success');
+                showMsg(data.message || 'Registration submitted. Your teacher must approve your account before you can sign in.', 'success');
+                setTimeout(function() { window.location.href = '/login'; }, 2500);
             } else {
                 showMsg(data.message || 'Registration failed. Please try again.', 'danger');
             }
@@ -712,6 +733,7 @@
         document.getElementById('regMiddleName').value = '';
         document.getElementById('regLastName').value = '';
         document.getElementById('regGradeLevel').value = '';
+        document.getElementById('regTeacher').value = '';
         document.getElementById('regEmail').value = '';
         document.getElementById('regOtp').value = '';
         document.getElementById('regPassword').value = '';
