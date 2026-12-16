@@ -263,7 +263,6 @@ db_config = {
     'port': int(os.environ.get('DB_PORT', 3306)),
     'ssl_disabled': False,
 }
-
 def get_db_connection():
     try:
         return mysql.connector.connect(**db_config)
