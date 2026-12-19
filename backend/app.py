@@ -73,7 +73,7 @@ from backend.feedback import (
     get_technical_summary, get_technical_by_category,
     get_technical_recent, get_technical_keywords, submit_feedback,
 )
-from backend.audit import init_audit_table, log_audit
+from backend.audit import init_audit_table, log_audit, mask_identifier
 from backend.scores import (
     ACTIVITY_LANGUAGES,
     ASSESSMENT_LANGUAGES,
@@ -3521,9 +3521,9 @@ def get_audit_logs():
             filters.append('actor_role = %s')
             params.append(role)
         if search:
-            filters.append('(actor_display_name LIKE %s OR actor_username LIKE %s OR action LIKE %s OR entity_type LIKE %s)')
+            filters.append('(actor_display_name LIKE %s OR actor_username LIKE %s OR actor_lrn LIKE %s OR action LIKE %s OR entity_type LIKE %s)')
             search_value = f'%{search}%'
-            params.extend([search_value] * 4)
+            params.extend([search_value] * 5)
 
         where_sql = f"WHERE {' AND '.join(filters)}" if filters else ''
         conn = get_db_connection()
@@ -3975,6 +3975,39 @@ def _client_ip():
     return request.remote_addr or ''
 
 
+def _login_audit_actor(role, identifier, user=None):
+    audit_role = 'ict' if role == 'ict_support' else role
+    role_label = {'student': 'Student', 'teacher': 'Teacher', 'ict': 'ICT Support'}[audit_role]
+    if user:
+        if audit_role == 'student':
+            lrn = user.get('lrn') or identifier
+            username = user.get('username')
+            if str(username or '').strip() == str(lrn or '').strip():
+                username = None
+            return {
+                'role': audit_role,
+                'id': user.get('id'),
+                'display_name': _student_display_name(user),
+                'username': username,
+                'lrn': mask_identifier(lrn),
+            }
+        return {
+            'role': audit_role,
+            'id': user.get('id'),
+            'display_name': user.get('full_name') or user.get('username') or role_label,
+            'username': user.get('username'),
+        }
+
+    masked_identifier = mask_identifier(identifier)
+    return {
+        'role': audit_role,
+        'id': None,
+        'display_name': f'Unrecognized {role_label} account',
+        'username': None if audit_role == 'student' else masked_identifier,
+        'lrn': masked_identifier if audit_role == 'student' else None,
+    }
+
+
 def _complete_login(cursor, table, user, plain_password):
     """Upgrade a legacy hash to a salted one after a successful login."""
     _, needs_upgrade = verify_password(user['password'], plain_password)
@@ -4139,6 +4172,8 @@ def login_post():
 
         if not password or not role:
             return jsonify({'success': False, 'message': 'Missing required fields'})
+        if role not in {'student', 'teacher', 'ict_support'}:
+            return jsonify({'success': False, 'message': 'Invalid account type'}), 400
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -4162,10 +4197,12 @@ def login_post():
                     entity_id=None,
                     details={
                         'role': role,
-                        'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                        'account_type': 'ict' if role == 'ict_support' else role,
+                        'identifier': mask_identifier(identifier),
                         'retry_after': locked_for,
                         'reason': 'too_many_failed_login_attempts',
                     },
+                    actor_override=_login_audit_actor(role, identifier),
                     commit=False,
                 )
                 conn.commit()
@@ -4176,7 +4213,7 @@ def login_post():
                     'message': lockout_message(locked_for),
                 }), 429
 
-            def fail(message):
+            def fail(message, user=None):
                 remaining = record_failed_attempt(cursor, key, _client_ip())
                 log_audit(
                     cursor,
@@ -4185,10 +4222,12 @@ def login_post():
                     entity_id=None,
                     details={
                         'role': role,
-                        'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                        'account_type': 'ict' if role == 'ict_support' else role,
+                        'identifier': mask_identifier(identifier),
                         'attempts_remaining': remaining,
                         'reason': 'invalid_credentials',
                     },
+                    actor_override=_login_audit_actor(role, identifier, user),
                     commit=False,
                 )
                 conn.commit()
@@ -4201,10 +4240,12 @@ def login_post():
                         entity_id=None,
                         details={
                             'role': role,
-                            'identifier': str(identifier or '')[-4:].rjust(len(str(identifier or '')), '*'),
+                            'account_type': 'ict' if role == 'ict_support' else role,
+                            'identifier': mask_identifier(identifier),
                             'retry_after': wait,
                             'reason': 'too_many_failed_login_attempts',
                         },
+                        actor_override=_login_audit_actor(role, identifier, user),
                         commit=False,
                     )
                     conn.commit()
@@ -4236,7 +4277,7 @@ def login_post():
                     _complete_login(cursor, 'students', user, password)
                     clear_failed_attempts(cursor, key)
                     return _finish_student_login(cursor, conn, user)
-                return fail('Invalid LRN or password.')
+                return fail('Invalid LRN or password.', user)
 
             elif role == 'ict_support':
                 username = data.get('username') or data.get('employee_id')
@@ -4264,7 +4305,7 @@ def login_post():
                     log_audit(cursor, 'login_success', entity_type='ict_support', entity_id=user['id'], commit=False)
                     conn.commit()
                     return jsonify({'success': True, 'role': 'ict_support', 'redirect': '/ict_support_dashboard'})
-                return fail('Invalid ICT support username or password.')
+                return fail('Invalid ICT support username or password.', user)
 
             else:  # teacher
                 username = data.get('username')
@@ -4288,7 +4329,7 @@ def login_post():
                     log_audit(cursor, 'login_success', entity_type='teacher', entity_id=user['id'], commit=False)
                     conn.commit()
                     return jsonify({'success': True, 'role': 'teacher', 'redirect': '/teacher_dashboard'})
-                return fail('Invalid username or password.')
+                return fail('Invalid username or password.', user)
 
         finally:
             cursor.close()
@@ -4422,6 +4463,10 @@ def send_registration_otp():
         log_audit(cursor, 'registration_otp_sent',
                   entity_type='registration', entity_id=None,
                   details={'delivery': 'email_sent'},
+                  actor_override={
+                      'role': 'student',
+                      'display_name': 'Student registration',
+                  },
                   commit=False)
         conn.commit()
         return jsonify({
@@ -4580,7 +4625,12 @@ def create_account():
                 log_audit(cursor, 'registration_failed',
                           entity_type='student', entity_id=None,
                           details={'reason': 'invalid_or_expired_registration_otp',
-                                   'lrn': str(lrn)[-4:].rjust(len(str(lrn)), '*')},
+                                   'lrn': mask_identifier(lrn)},
+                          actor_override={
+                              'role': 'student',
+                              'display_name': 'Unverified student registration',
+                              'lrn': mask_identifier(lrn),
+                          },
                           commit=False)
                 conn.commit()
                 return jsonify({'success': False, 'message': otp_error}), 400
@@ -4616,10 +4666,16 @@ def create_account():
             )
             log_audit(cursor, 'registration_success',
                       entity_type='student', entity_id=student_id,
-                      details={'lrn': str(lrn)[-4:].rjust(len(str(lrn)), '*'),
+                      details={'lrn': mask_identifier(lrn),
                                'grade_level': str(grade_level),
                                'teacher_id': teacher_id,
                                'approval_status': 'pending'},
+                      actor_override={
+                          'role': 'student',
+                          'id': student_id,
+                          'display_name': full_name,
+                          'lrn': mask_identifier(lrn),
+                      },
                       commit=False)
             conn.commit()
             print(f"✅ [SUCCESS] Account created for LRN: {lrn} - Name: {full_name}")

@@ -168,28 +168,38 @@
     .student-sidebar.collapsed .nav-link-custom { width:calc(100% - .6rem); justify-content:center; padding:.55rem 0; margin:0 .3rem; }
     .student-sidebar.collapsed ~ main { margin-left:calc(70px + max(0px,(100vw - 70px - 1100px)/2)); width:calc(100% - 70px); }
 
-    /* ===== Top bar: floating compact controls ===== */
+    /* ===== Top bar: compact page heading and controls ===== */
     .top-bar {
         display:flex; justify-content:space-between; align-items:center; gap:10px;
         background:transparent; border:none; border-radius:0;
         padding:0; margin-bottom:1rem; box-shadow:none;
     }
-    .top-bar-right { display:flex; align-items:center; gap:8px; }
+    .ticket-topbar-heading { display:flex; align-items:center; gap:10px; min-width:0; }
+    .ticket-page-title {
+        display:flex; align-items:center; gap:10px; min-width:0; margin:0;
+        color:var(--text-primary); font-size:1.18rem; font-weight:800;
+        letter-spacing:-.4px; line-height:1.2;
+    }
+    .ticket-page-title-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ticket-page-icon {
+        display:inline-flex; align-items:center; justify-content:center;
+        width:36px; height:36px; flex:0 0 36px;
+        border-radius:11px; background:var(--tile-bg); color:var(--tile-color);
+        font-size:.88rem;
+    }
     .ticket-topbar-actions { display:flex; align-items:center; gap:8px; }
-    .back-pill {
-        display:inline-flex; align-items:center; gap:8px; text-decoration:none;
-        color:var(--text-primary); font-size:.74rem; font-weight:700;
-        padding:4px 12px 4px 5px; border-radius:999px;
-        background:var(--card-white); border:1px solid var(--border-fresh);
-        box-shadow:var(--sh-xs); transition:all .2s; white-space:nowrap;
+    .ticket-topbar-link {
+        display:inline-flex; align-items:center; justify-content:center; gap:7px;
+        min-height:36px; padding:0 10px; border:1px solid var(--border-fresh);
+        border-radius:11px; background:var(--card-white); color:var(--text-secondary);
+        box-shadow:var(--sh-xs); font-size:.68rem; font-weight:700;
+        text-decoration:none; white-space:nowrap; transition:all .2s;
     }
-    .back-pill:hover { border-color:var(--tile-color); box-shadow:var(--sh-sm); }
-    .back-pill i {
-        width:26px; height:26px; display:flex; align-items:center; justify-content:center;
-        background:var(--tile-bg); color:var(--tile-color);
-        border-radius:9px; font-size:.68rem; transition:transform .25s;
+    .ticket-topbar-link:hover {
+        border-color:var(--tile-color); color:var(--tile-color); box-shadow:var(--sh-sm);
     }
-    .back-pill:hover i { transform:translateX(-2px); }
+    .ticket-topbar-back i { color:var(--tile-color); }
+    .ticket-topbar-help { width:36px; padding:0; }
     .theme-btn {
         width:36px; height:36px; border-radius:11px; border:none;
         background:transparent; color:var(--text-secondary); font-size:.9rem; cursor:pointer;
@@ -449,7 +459,8 @@
     }
     .fb-own-time {
         font-size:.6rem; color:var(--stone-light);
-        display:flex; align-items:center; gap:5px;
+        display:flex; align-items:center; justify-content:flex-end; gap:5px;
+        width:fit-content; margin:.35rem 0 0 auto;
     }
 
     /* ===== Skeleton / empty / error ===== */
@@ -520,7 +531,10 @@
         .main-tab { min-width:120px; font-size:.72rem; }
         .star-btn { width:40px; height:40px; font-size:1.1rem; }
         .top-bar { flex-wrap:wrap; }
-        .back-pill { font-size:.7rem; padding:3px 10px 3px 4px; }
+        .ticket-topbar-heading { gap:6px; }
+        .ticket-page-title { gap:7px; font-size:1rem; }
+        .ticket-page-icon { width:32px; height:32px; flex-basis:32px; font-size:.8rem; }
+        .ticket-topbar-actions { gap:4px; }
     }
     @media (max-width:768px) {
         .student-sidebar { width:70px; }
@@ -616,8 +630,22 @@
 
 <main>
     <nav class="top-bar fu e1">
-        <a class="back-pill ticket-topbar-link ticket-topbar-back" href="/student_dashboard" aria-label="Back to Dashboard"><i class="fas fa-arrow-left" aria-hidden="true"></i><span class="ticket-topbar-label">Back to Dashboard</span></a>
+        <div class="ticket-topbar-heading">
+            <h1 class="ticket-page-title">
+                <span class="ticket-page-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
+                <span class="ticket-page-title-text">Support Center</span>
+            </h1>
+            <a class="ticket-topbar-link ticket-topbar-back" href="/student_dashboard" aria-label="Back to Dashboard" title="Back to Dashboard">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i><span class="ticket-topbar-label">Back to Dashboard</span>
+            </a>
+        </div>
         <div class="ticket-topbar-actions">
+            <button class="theme-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+                <i class="fas fa-moon icon-moon"></i><i class="fas fa-sun icon-sun"></i>
+            </button>
+            <a class="ticket-topbar-link ticket-topbar-help" href="/student_help" aria-label="Help and FAQ" title="Help &amp; FAQ">
+                <i class="fas fa-circle-question" aria-hidden="true"></i><span class="ticket-topbar-label">Help &amp; FAQ</span>
+            </a>
             <a class="student-account-chip" href="/student_profile" aria-label="Open student profile">
                 <span class="student-account-avatar"><i class="fas fa-user" aria-hidden="true"></i></span>
                 <span class="student-account-info">
@@ -625,10 +653,6 @@
                     <span class="student-account-grade">{{ grade_label or 'Grade 11 - ICT' }}</span>
                 </span>
             </a>
-            <a class="back-pill ticket-topbar-link" href="/student_help" aria-label="Help and FAQ"><i class="fas fa-circle-question" aria-hidden="true"></i><span class="ticket-topbar-label">Help &amp; FAQ</span></a>
-            <button class="theme-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
-                <i class="fas fa-moon icon-moon"></i><i class="fas fa-sun icon-sun"></i>
-            </button>
         </div>
     </nav>
 
@@ -1169,7 +1193,7 @@ async function loadMyFeedback() {
                 ${f.comment ? `<div class="fb-own-comment">${escapeHtml(f.comment)}</div>` : ''}
                 <div class="fb-own-time">
                     <i class="far fa-clock"></i>
-                    ${escapeHtml(timeAgo(f.created_at) || f.created_at || '')}
+                    ${escapeHtml(fullDate(f.created_at) || f.created_at || '')}
                 </div>
             </div>`;
         }).join('');

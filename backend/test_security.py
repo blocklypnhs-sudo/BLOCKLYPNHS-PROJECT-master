@@ -147,6 +147,50 @@ def test_login_success_then_lockout_flow(client):
     assert blocked.status_code == 429 and blocked.get_json()['success'] is False
 
 
+def test_failed_login_audit_identifies_student_and_lockout(client, monkeypatch):
+    import backend.app as appmod
+
+    events = []
+
+    def capture_audit(cursor, action, **kwargs):
+        events.append((action, kwargs))
+        return True
+
+    monkeypatch.setattr(appmod, 'log_audit', capture_audit)
+
+    for _ in range(security.MAX_FAILED_ATTEMPTS):
+        response = _login(client, 'wrong-password')
+
+    assert response.status_code == 429
+    failed_events = [kwargs for action, kwargs in events if action == 'login_failed']
+    locked_events = [kwargs for action, kwargs in events if action == 'login_locked']
+    assert len(failed_events) == security.MAX_FAILED_ATTEMPTS
+    assert len(locked_events) == 1
+    for kwargs in failed_events + locked_events:
+        assert kwargs['actor_override']['role'] == 'student'
+        assert kwargs['actor_override']['display_name'] == 'Test Student'
+        assert kwargs['actor_override']['lrn'] == '********9012'
+        assert kwargs['details']['account_type'] == 'student'
+        assert kwargs['details']['identifier'] == '********9012'
+        assert '123456789012' not in repr(kwargs)
+
+
+@pytest.mark.parametrize(('role', 'audit_role'), [
+    ('student', 'student'),
+    ('teacher', 'teacher'),
+    ('ict_support', 'ict'),
+])
+def test_unknown_login_audit_uses_requested_account_type(role, audit_role):
+    import backend.app as appmod
+
+    actor = appmod._login_audit_actor(role, 'unrecognized-account')
+
+    assert actor['role'] == audit_role
+    assert actor['id'] is None
+    assert actor['display_name'].startswith('Unrecognized ')
+    assert 'unrecognized-account' not in repr(actor)
+
+
 def test_success_clears_previous_failures(client, db):
     for _ in range(3):
         _login(client, 'bad')

@@ -278,8 +278,7 @@
         .activities-submenu iconify-icon { font-size: 0.95rem; }
         .sidebar.collapsed .activities-submenu,
         .sidebar.collapsed .activities-chevron { display: none; }
-        .mobile-nav-toggle,
-        .mobile-nav-submenu { display: none; }
+        .sidebar .nav-link-custom.mobile-nav-toggle { display: none !important; }
 
         .nav-badge {
             position: absolute; top: 50%; left: 22px; transform: translateY(-50%);
@@ -883,7 +882,7 @@
         }
         @media (max-width: 768px) {
             .sidebar .desktop-nav-link { display: none !important; }
-            .sidebar .mobile-nav-toggle { display: flex !important; }
+            .sidebar .nav-link-custom.mobile-nav-toggle { display: flex !important; }
             .sidebar .mobile-nav-submenu { display: none !important; padding: 0.1rem 0 0.25rem 2.35rem; }
             .sidebar .mobile-nav-submenu.open { display: flex !important; flex-direction: column; }
             .sidebar.collapsed .mobile-nav-submenu { display: none !important; }
