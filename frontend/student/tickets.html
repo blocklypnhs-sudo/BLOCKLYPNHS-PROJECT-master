@@ -187,7 +187,7 @@
         border-radius:11px; background:var(--tile-bg); color:var(--tile-color);
         font-size:.88rem;
     }
-    .ticket-topbar-actions { display:flex; align-items:center; gap:8px; }
+    .ticket-topbar-actions { display:flex; align-items:center; gap:12px; }
     .ticket-topbar-link {
         display:inline-flex; align-items:center; justify-content:center; gap:7px;
         min-height:36px; padding:0 10px; border:1px solid var(--border-fresh);
@@ -198,8 +198,18 @@
     .ticket-topbar-link:hover {
         border-color:var(--tile-color); color:var(--tile-color); box-shadow:var(--sh-sm);
     }
-    .ticket-topbar-back i { color:var(--tile-color); }
-    .ticket-topbar-help { width:36px; padding:0; }
+    .ticket-topbar-back,
+    .ticket-topbar-help {
+        width:38px; height:38px; min-height:38px; flex:0 0 38px; padding:0;
+        border:0; background:transparent; box-shadow:none; color:var(--text-secondary);
+    }
+    .ticket-topbar-back .ticket-topbar-label,
+    .ticket-topbar-help .ticket-topbar-label { display:none; }
+    .ticket-topbar-back:hover,
+    .ticket-topbar-help:hover {
+        border-color:transparent; background:var(--card-white);
+        color:var(--green-accent); box-shadow:var(--sh-xs);
+    }
     .theme-btn {
         width:36px; height:36px; border-radius:11px; border:none;
         background:transparent; color:var(--text-secondary); font-size:.9rem; cursor:pointer;

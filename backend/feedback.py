@@ -192,11 +192,11 @@ class FeedbackManager:
             cursor = conn.cursor(dictionary=True)
             cursor.execute("""
                 SELECT id, rating, category, comment, feedback_type,
-                       language, created_at,
-                       DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i') AS created_at
+                       language,
+                       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at
                 FROM feedback
                 WHERE student_id = %s
-                ORDER BY created_at DESC
+                ORDER BY feedback.created_at DESC
                 LIMIT %s
             """, (student_id, limit))
             return {'success': True, 'feedback': cursor.fetchall()}

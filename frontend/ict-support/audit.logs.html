@@ -253,11 +253,12 @@
     .user-menu-wrap.open .user-pill,
     .account-trigger[aria-expanded="true"] { border-color:var(--green-accent); box-shadow:0 0 0 3px rgba(26,138,92,.12); }
     .up-avatar, .account-avatar, .account-menu-avatar {
-        width:32px; height:32px; border-radius:50%; flex-shrink:0;
+        width:32px; height:32px; border-radius:9px; flex-shrink:0;
         background:linear-gradient(135deg, var(--green-bright), var(--green-deep));
         color:#fff; display:flex; align-items:center; justify-content:center;
         font-size:.72rem; font-weight:700;
     }
+    .up-avatar iconify-icon, .account-avatar iconify-icon, .account-menu-avatar iconify-icon { font-size:18px; }
     .up-info, .account-trigger-copy { display:flex; flex-direction:column; align-items:flex-start; line-height:1.25; }
     .up-info strong, .account-trigger-name {
         font-size:.75rem; font-weight:700; color:var(--text-primary);
@@ -698,7 +699,7 @@
             </button>
             <div class="account-menu" id="userMenuWrap">
                 <button class="account-trigger" id="accountTrigger" type="button" aria-label="Open account menu" aria-haspopup="true" aria-expanded="false">
-                    <span class="account-avatar">{{ (full_name or username or 'U')[:1]|upper }}</span>
+                    <span class="account-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                     <span class="account-trigger-copy">
                         <span class="account-trigger-name">{{ full_name or username or 'ICT Support' }}</span>
                         <span class="account-trigger-role">ICT Tech Support</span>
@@ -707,7 +708,7 @@
                 </button>
                 <div class="account-dropdown" id="accountDropdown" role="menu">
                     <div class="account-dropdown-head">
-                        <span class="account-menu-avatar">{{ (full_name or username or 'U')[:1]|upper }}</span>
+                        <span class="account-menu-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                         <span><span class="account-menu-name">{{ full_name or username or 'ICT Support' }}</span></span>
                     </div>
                     <a class="account-menu-link" href="/ict_support_settings" role="menuitem">

@@ -236,11 +236,12 @@ body {
 .account-trigger:hover { border-color:var(--green-accent); box-shadow:var(--shadow-sm); }
 .account-trigger[aria-expanded="true"] { border-color:var(--green-accent); box-shadow:0 0 0 3px rgba(29,138,95,.12); }
 .account-avatar {
-    width:31px; height:31px; border-radius:50%; flex-shrink:0;
+    width:31px; height:31px; border-radius:9px; flex-shrink:0;
     background:linear-gradient(135deg, var(--green-bright), var(--green-deep));
     color:#fff; display:flex; align-items:center; justify-content:center;
     font-size:.72rem; font-weight:700;
 }
+.account-avatar iconify-icon { font-size:18px; }
 .account-trigger-copy { display:flex; flex-direction:column; align-items:flex-start; line-height:1.25; }
 .account-trigger-name { font-size:.75rem; font-weight:700; color:var(--text-primary); max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color .4s; }
 .account-trigger-role { font-size:.62rem; color:var(--text-secondary); font-weight:600; }
@@ -261,11 +262,12 @@ body {
     padding:.8rem .95rem; border-bottom:1px solid var(--pd-sep);
 }
 .account-menu-avatar {
-    width:34px; height:34px; border-radius:50%; flex-shrink:0;
+    width:34px; height:34px; border-radius:9px; flex-shrink:0;
     background:linear-gradient(135deg, var(--green-bright), var(--green-deep));
     color:#fff; display:flex; align-items:center; justify-content:center;
     font-size:.78rem; font-weight:700;
 }
+.account-menu-avatar iconify-icon { font-size:18px; }
 .account-menu-name { font-size:.78rem; font-weight:700; color:var(--text-primary); }
 .account-menu-link {
     display:flex; align-items:center; gap:10px;
@@ -624,7 +626,7 @@ footer {
             </button>
             <div class="account-menu">
                 <button class="account-trigger" id="accountTrigger" type="button" aria-label="Open account menu" aria-haspopup="true" aria-expanded="false">
-                    <span class="account-avatar">{{ (full_name or username or 'U')[:1]|upper }}</span>
+                    <span class="account-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                     <span class="account-trigger-copy">
                         <span class="account-trigger-name">{{ full_name or username or 'ICT Support' }}</span>
                         <span class="account-trigger-role">ICT Tech Support</span>
@@ -633,7 +635,7 @@ footer {
                 </button>
                 <div class="account-dropdown" id="accountDropdown" role="menu">
                     <div class="account-dropdown-head">
-                        <span class="account-menu-avatar">{{ (full_name or username or 'U')[:1]|upper }}</span>
+                        <span class="account-menu-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                         <span><span class="account-menu-name">{{ full_name or username or 'ICT Support' }}</span></span>
                     </div>
                     <a class="account-menu-link" href="/ict_support_settings" role="menuitem">
@@ -828,7 +830,7 @@ initCharts();
 
 /* ── Data loaders ── */
 async function loadSummary() {
-    const r = await fetch('/api/ict/feedback/summary' + buildQuery());
+    const r = await fetch('/api/ict/feedback/summary' + buildQuery(), { cache: 'no-store' });
     const d = await r.json();
     if (!d.success) return;
     $('sumTotal').textContent = d.total;
@@ -845,7 +847,7 @@ async function loadSummary() {
 }
 
 async function loadCategories() {
-    const r = await fetch('/api/ict/feedback/by-category' + buildQuery());
+    const r = await fetch('/api/ict/feedback/by-category' + buildQuery(), { cache: 'no-store' });
     const d = await r.json();
     if (!d.success || !d.categories.length) {
         catChart.data.labels = ['No data'];
@@ -861,7 +863,7 @@ async function loadCategories() {
 }
 
 async function loadKeywords() {
-    const r = await fetch('/api/ict/feedback/keywords' + buildQuery());
+    const r = await fetch('/api/ict/feedback/keywords' + buildQuery(), { cache: 'no-store' });
     const d = await r.json();
     const box = $('kwCloud');
     if (!d.success || !d.keywords.length) {
@@ -874,7 +876,7 @@ async function loadKeywords() {
 }
 
 async function loadRecent() {
-    const r = await fetch('/api/ict/feedback/recent' + buildQuery());
+    const r = await fetch('/api/ict/feedback/recent' + buildQuery(), { cache: 'no-store' });
     const d = await r.json();
     const box = $('recentList');
     if (!d.success || !d.feedback.length) {
@@ -899,8 +901,17 @@ async function loadRecent() {
     }).join('');
 }
 
-async function loadAll() {
-    await Promise.all([loadSummary(), loadCategories(), loadKeywords(), loadRecent()]);
+let analyticsRefresh = null;
+function loadAll() {
+    if (analyticsRefresh) return analyticsRefresh;
+    analyticsRefresh = Promise.all([loadSummary(), loadCategories(), loadKeywords(), loadRecent()])
+        .catch(error => {
+            console.error('Unable to refresh ICT feedback analytics:', error);
+        })
+        .finally(() => {
+            analyticsRefresh = null;
+        });
+    return analyticsRefresh;
 }
 
 $('applyBtn').addEventListener('click', loadAll);
@@ -910,6 +921,12 @@ $('clearBtn').addEventListener('click', () => {
 });
 
 loadAll();
+window.setInterval(() => {
+    if (!document.hidden) loadAll();
+}, 10000);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) loadAll();
+});
 </script>
 </body>
 </html>

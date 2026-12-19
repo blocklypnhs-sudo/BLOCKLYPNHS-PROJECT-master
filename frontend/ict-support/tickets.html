@@ -251,11 +251,12 @@
     .user-pill:hover { border-color:var(--green-accent); box-shadow:var(--shadow-sm); }
     .user-menu-wrap.open .user-pill { border-color:var(--green-accent); box-shadow:0 0 0 3px rgba(26,138,92,.12); }
     .up-avatar {
-        width:32px; height:32px; border-radius:50%; flex-shrink:0;
+        width:32px; height:32px; border-radius:9px; flex-shrink:0;
         background:linear-gradient(135deg, var(--green-bright), var(--green-deep));
         color:#fff; display:flex; align-items:center; justify-content:center;
         font-size:.72rem; font-weight:700;
     }
+    .up-avatar iconify-icon { font-size:18px; }
     .up-info { display:flex; flex-direction:column; align-items:flex-start; line-height:1.25; }
     .up-info strong { font-size:.75rem; font-weight:700; color:var(--text-primary); max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color .4s; }
     .up-info small { font-size:.62rem; color:var(--text-secondary); font-weight:600; }
@@ -684,7 +685,7 @@
 
             <div class="user-menu-wrap" id="userMenuWrap">
                 <button class="user-pill" id="userPill" aria-haspopup="true" aria-expanded="false">
-                    <span class="up-avatar">T</span>
+                    <span class="up-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                     <span class="up-info">
                         <strong>ICT-Tech</strong>
                         <small>Tech Support</small>
@@ -694,7 +695,7 @@
 
                 <div class="user-dropdown" role="menu">
                     <div class="ud-head">
-                        <span class="up-avatar">T</span>
+                        <span class="up-avatar"><iconify-icon icon="lucide:user-round" aria-hidden="true"></iconify-icon></span>
                         <div>
                             <strong>ICT-Tech</strong>
                             <small>Tech Support</small>

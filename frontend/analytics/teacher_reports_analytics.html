@@ -394,7 +394,7 @@
         .profile-trigger-avatar {
             width: 31px; height: 31px;
             background: linear-gradient(135deg, var(--green-bright), var(--green-deep));
-            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            border-radius: 9px; display: flex; align-items: center; justify-content: center;
             color: white; font-size: 0.72rem; font-weight: 700; flex-shrink: 0;
         }
         .profile-trigger-info { display: flex; flex-direction: column; }
@@ -418,7 +418,7 @@
         }
         .pd-header { padding: 0.8rem 0.95rem; border-bottom: 1px solid var(--pd-sep); display: flex; align-items: center; gap: 10px; }
         .pd-avatar {
-            width: 34px; height: 34px; border-radius: 50%;
+            width: 34px; height: 34px; border-radius: 9px;
             background: linear-gradient(135deg, var(--green-bright), var(--green-deep));
             display: flex; align-items: center; justify-content: center;
             color: white; font-size: 0.78rem; font-weight: 700; flex-shrink: 0;
@@ -825,7 +825,7 @@
 
                 <div style="position: relative;">
                     <div class="profile-trigger" id="profileTrigger" onclick="toggleProfile()">
-                        <div class="profile-trigger-avatar" id="profileAvatar">T</div>
+                        <div class="profile-trigger-avatar" id="profileAvatar"><i class="fas fa-user" aria-hidden="true"></i></div>
                         <div class="profile-trigger-info">
                             <span class="profile-trigger-name">{{ full_name or username or 'Teacher' }}</span>
                             <span class="profile-trigger-role">ICT Teacher</span>
@@ -834,7 +834,7 @@
                     </div>
                     <div class="profile-dropdown" id="profileDropdown">
                         <div class="pd-header">
-                            <div class="pd-avatar" id="pdAvatar">T</div>
+                            <div class="pd-avatar" id="pdAvatar"><i class="fas fa-user" aria-hidden="true"></i></div>
                             <div>
                                 <div class="pd-name">{{ full_name or username or 'Teacher' }}</div>
                                 <div class="pd-grade">ICT Teacher</div>
@@ -1202,9 +1202,6 @@ function checkForNewNotifications() {
 // ============================================================
 (function setUser() {
     var name = document.getElementById('greetingName').textContent.trim() || 'Teacher';
-    var initial = name.charAt(0).toUpperCase();
-    document.getElementById('profileAvatar').textContent = initial;
-    document.getElementById('pdAvatar').textContent = initial;
     var h = new Date().getHours();
     var g = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     document.getElementById('greetingText').innerHTML = g + ', <em id="greetingName">' + esc(name) + '</em>';
